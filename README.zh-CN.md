@@ -25,21 +25,53 @@ DeepSeek Harness 插件，把一条约定变成硬约束：**读文件用 `read`
 
 ## 规则
 
-| id | 分组 | 拦截 | 改用 |
-| --- | --- | --- | --- |
-| `search.Select-String`、`search.sls` | textSearch | `Select-String`、`sls` | `grep` |
-| `search.findstr`、`search.grep`、`search.rg` | textSearch | `findstr`、`grep`、`rg` | `grep` |
-| `read.Get-Content`、`read.gc`、`read.cat`、`read.type` | textRead | `Get-Content` 及其别名 | `read` |
-| `read.more`、`read.head`、`read.tail` | textRead | `more`、`head`、`tail` | `read` |
-| `bypass.node-eval`、`bypass.python-c`、`bypass.php-r`、`bypass.dotnet-io` | runtimeBypass | 脚本里读文件的 `node -e`、`python -c`、`php -r`、`[IO.File]::ReadAllText` | `read`、`grep` |
-| `wait.Start-Sleep`、`wait.sleep` | sleep | `Start-Sleep`、`sleep` | 探测端口、过一会儿再读任务、`schedule_create` |
-| `pipeline.stderr-merge` | stderrMerge | `2>&1` 之后又接管道 | `$LASTEXITCODE`、`2>err.txt` |
-| `job.wait` | jobWait | `job_output` 传 `wait: true` | 探测端口（`Test-NetConnection`、`curl`），或过一会儿再读任务 |
+每条规则、会被拦的样板命令、为什么拦。规则 id 同时是配置页上的开关名与 `disabledRules` 里的取值。
+标「默认关闭」的规则默认不生效，配置页逐条打开后记在 `enabledRules` 里。
+
+| 规则 | 会被拦的样板命令 | 为什么拦 |
+| --- | --- | --- |
+| `search.Select-String` | `Select-String -Path .\a.txt -Pattern foo` | 搜内容该用 `grep` 工具；在 shell 里扫没有路径范围，也没有时间预算。 |
+| `search.sls` | `sls foo` | `sls` 是 `Select-String` 的别名，同样是搜内容。 |
+| `search.findstr` | `findstr /s /n foo *.*` | Windows 自带的 grep，一样在 shell 里搜内容。 |
+| `search.grep` | `grep -rn foo src/` | GNU grep 在 shell 里搜；`grep` 工具有预算与路径限定。 |
+| `search.rg` | `rg -n foo .` | 从 shell 跑 ripgrep，绕开 `grep` 工具和它的超时预算。 |
+| `search.recursive-enum` **（默认关闭）** | `Get-ChildItem -Recurse .` | 递归枚举属于 `glob` 工具。 |
+| `search.find` **（默认关闭）** | `find . -name "*.ts"` | `find` / `tree` 做的是同一件事。 |
+| `read.Get-Content` | `Get-Content .\README.md -TotalCount 5` | 在 shell 里读文件，绕开 `read` 工具的 `offset` / `limit`。 |
+| `read.gc` | `gc .\a.txt` | `gc` 是 `Get-Content` 的别名。 |
+| `read.cat` | `cat .\a.txt` | Windows 上 `cat` 是 `Get-Content` 的别名。 |
+| `read.type` | `type .\a.txt` | `type` 是 cmd 的叫法，PowerShell 解析成 `Get-Content`。 |
+| `read.more` | `more .\a.txt` | 在 shell 内分页读文件。 |
+| `read.head` | `head -5 .\a.txt` | 用外部工具截取文件开头。 |
+| `read.tail` | `tail -5 .\a.txt` | 同上，截取结尾。 |
+| `read.less` **（默认关闭）** | `less README.md` | 在 shell 内分页读文件。 |
+| `read.most` **（默认关闭）** | `most README.md` | 换 `most` 做同一件事。 |
+| `read.Import-Csv` **（默认关闭）** | `Import-Csv users.csv` | 在 shell 内读取并解析文件。 |
+| `read.Import-Clixml` **（默认关闭）** | `Import-Clixml data.xml` | 同样是读文件，换 XML。 |
+| `read.Import-PowerShellDataFile` **（默认关闭）** | `Import-PowerShellDataFile x.psd1` | 同样是读数据文件。 |
+| `write.cmdlet` **（默认关闭）** | `Set-Content -LiteralPath a.txt -Value x` | 写文件属于 `write` / `edit` 工具。 |
+| `write.tee` **（默认关闭）** | `sed -i 's/a/b/' a.txt` | 换 `tee` / `sed -i` 做同一件事。 |
+| `bypass.node-eval` | `node -e "const fs=require('fs');fs.readFileSync('a.txt')"` | 从脚本体里读文件，文件名对规则不可见。 |
+| `bypass.python-c` | `python -c "print(open('a.txt').read())"` | 同样的读文件，换 Python。 |
+| `bypass.php-r` | `php -r "echo file_get_contents('a.txt');"` | 同样的读文件，换 PHP。 |
+| `bypass.dotnet-io` | `[IO.File]::ReadAllText('a.txt')` | 用 .NET 文件 API 读，一个 shell 命令都没出现。 |
+| `bypass.invoke-expression` **（默认关闭）** | `iex 'Get-ChildItem'` | 字符串求值把真正的命令藏起来，所有规则都看不到。 |
+| `bypass.nested-shell` **（默认关闭）** | `cmd /c "git status"` | 套一层 shell，命令对规则不可见。 |
+| `wait.Start-Sleep` | `Start-Sleep -Seconds 5` | 阻塞工具调用；要等就探测端口，或过一会儿再读任务。 |
+| `wait.sleep` | `sleep 3` | `sleep` 是 `Start-Sleep` 的别名。 |
+| `wait.blocking-api` | `[System.Threading.Tasks.Task]::Delay(20000).Wait()` | .NET 的等待，是换种写法继续空等。 |
+| `wait.cmdlet` | `Wait-Job -Id 1` 或 `timeout /t 5` | 都是在 shell 里等到别的事情结束。 |
+| `wait.spin-loop` **（默认关闭）** | `while ($true) { }` | 在 shell 里空转；改为探测端口或注册成 job。 |
+| `pipeline.stderr-merge` | `go build ./... 2>&1 \| Select-Object -First 30` | PowerShell 5.1 一合并 stderr 就把原生命令报错变终止错误，管道再只留一截输出。 |
+| `output.exitcode-only` | `go build ./... 2>$null; "build=$LASTEXITCODE"` | 把报错输出丢掉只看退出码，日志只能靠重跑再拿。 |
+| `job.wait` | `job_output` 传 `wait: true` | 阻塞调用；任务结束会通知，稍后重读或探测端口即可。 |
 
 两条判定规则用来压低误报：
 
-- **短别名只在命令位置判定**（`^`、`;`、`|`、`&`、`(`、`{`、`$(`），所以 `Get-ChildItem -Type f`、
+- **短别名只在命令位置判定**（`^`、`;`、`&`、`(`、`{`、`$(`），所以 `Get-ChildItem -Type f`、
   `git gc`、`git log --grep=x` 都会放行。
+- **管道不构成命令位置**（`head`、`tail`、`cat`、`more`、`grep`、`rg`）：`git log | head -5` 只是过滤
+  输出，会放行；`head -5 a.txt` 仍然拦。
 - **引号内的文字不参与判定**，所以 `git commit -m "stop using Select-String"` 会放行；检查脚本内容的
   规则（`node -e ...`）看原文。
 
@@ -56,6 +88,7 @@ DeepSeek Harness 插件，把一条约定变成硬约束：**读文件用 `read`
     tools: [pwsh, bash, ops_bash]
     disabledGroups: []      # textSearch | textRead | runtimeBypass | sleep | stderrMerge | jobWait
     disabledRules: []       # 按规则 id 逐条关闭，配置页保存的就是这一项
+    enabledRules: []        # （默认关闭）规则被打开时记在这里
     allowPatterns: []       # 不区分大小写的正则，跑在原始命令上，命中则整体放行
     rules: []               # 追加自定义规则，排在内置规则之前
 ```
@@ -133,7 +166,7 @@ plugin_manager action: set_plugin target: include:pwsh-guard enabled: true
 npm test
 ```
 
-先用 tsdown 构建，再跑 36 条命令用例、22 条配置断言和 14 条配置页渲染断言。`npm run typecheck`
+先用 tsdown 构建，再跑 62 条命令用例、25 条配置断言和 17 条配置页渲染断言。`npm run typecheck`
 跑 `tsc --noEmit`。
 
 ## 参与

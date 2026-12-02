@@ -28,7 +28,9 @@ window.__ModuleLoader__.load({
     const BUILTIN_TOOLS = ['pwsh', 'bash', 'ops_bash']
     const GROUPS = [
       { id: 'textSearch', en: 'Text-search commands', zh: '文本搜索命令' },
+      { id: 'fileSearch', en: 'File-enumeration commands', zh: '文件枚举命令' },
       { id: 'textRead', en: 'File-reading commands', zh: '读文件命令' },
+      { id: 'fileWrite', en: 'File-write commands', zh: '写文件命令' },
       { id: 'runtimeBypass', en: 'Interpreter bypass', zh: '脚本绕过' },
       { id: 'sleep', en: 'Sleep commands', zh: '空等 (sleep)' },
       { id: 'stderrMerge', en: 'stderr merge (2>&1)', zh: 'stderr 合并 (2>&1)' },
@@ -41,6 +43,8 @@ window.__ModuleLoader__.load({
       { id: 'search.findstr', group: 'textSearch', en: '`findstr` searches file contents inside the shell', zh: '`findstr` 在 shell 内检索文件内容' },
       { id: 'search.grep', group: 'textSearch', en: '`grep` runs a search inside the shell', zh: '`grep` 在 shell 内执行检索' },
       { id: 'search.rg', group: 'textSearch', en: '`rg` runs a search inside the shell', zh: '`rg` 在 shell 内执行检索' },
+      { id: 'search.recursive-enum', group: 'fileSearch', defaultOff: true, en: 'A recursive file enumeration runs inside the shell', zh: '在 shell 内递归枚举文件' },
+      { id: 'search.find', group: 'fileSearch', defaultOff: true, en: '`find` / `tree` walks the filesystem inside the shell', zh: '`find` / `tree` 在 shell 内遍历文件系统' },
       { id: 'read.Get-Content', group: 'textRead', en: '`Get-Content` reads a file inside the shell', zh: '`Get-Content` 在 shell 内读取文件' },
       { id: 'read.gc', group: 'textRead', en: '`gc` (Get-Content alias) reads a file inside the shell', zh: '`gc` (Get-Content 别名) 在 shell 内读取文件' },
       { id: 'read.cat', group: 'textRead', en: '`cat` (Get-Content alias) reads a file inside the shell', zh: '`cat` (Get-Content 别名) 在 shell 内读取文件' },
@@ -48,13 +52,26 @@ window.__ModuleLoader__.load({
       { id: 'read.more', group: 'textRead', en: '`more` pages through a file inside the shell', zh: '`more` 在 shell 内分页读取文件' },
       { id: 'read.head', group: 'textRead', en: '`head` slices a file inside the shell', zh: '`head` 在 shell 内截取文件头部' },
       { id: 'read.tail', group: 'textRead', en: '`tail` slices a file inside the shell', zh: '`tail` 在 shell 内截取文件尾部' },
+      { id: 'read.less', group: 'textRead', defaultOff: true, en: '`less` pages through a file inside the shell', zh: '`less` 在 shell 内分页读取文件' },
+      { id: 'read.most', group: 'textRead', defaultOff: true, en: '`most` pages through a file inside the shell', zh: '`most` 在 shell 内分页读取文件' },
+      { id: 'read.Import-Csv', group: 'textRead', defaultOff: true, en: '`Import-Csv` reads a file inside the shell', zh: '`Import-Csv` 在 shell 内读取文件' },
+      { id: 'read.Import-Clixml', group: 'textRead', defaultOff: true, en: '`Import-Clixml` reads a file inside the shell', zh: '`Import-Clixml` 在 shell 内读取文件' },
+      { id: 'read.Import-PowerShellDataFile', group: 'textRead', defaultOff: true, en: '`Import-PowerShellDataFile` reads a file inside the shell', zh: '`Import-PowerShellDataFile` 在 shell 内读取文件' },
+      { id: 'write.cmdlet', group: 'fileWrite', defaultOff: true, en: '`Set-Content` / `Add-Content` / `Out-File` / `Tee-Object` writes a file inside the shell', zh: '`Set-Content` / `Add-Content` / `Out-File` / `Tee-Object` 在 shell 内改文件' },
+      { id: 'write.tee', group: 'fileWrite', defaultOff: true, en: '`tee` / `sed -i` writes a file inside the shell', zh: '`tee` / `sed -i` 在 shell 内改文件' },
       { id: 'bypass.node-eval', group: 'runtimeBypass', en: '`node -e` / `node --eval` reads a file from a script body', zh: '`node -e` / `node --eval` 通过脚本体读取文件' },
       { id: 'bypass.python-c', group: 'runtimeBypass', en: '`python -c` reads a file from a script body', zh: '`python -c` 通过脚本体读取文件' },
       { id: 'bypass.php-r', group: 'runtimeBypass', en: '`php -r` reads a file from a script body', zh: '`php -r` 通过脚本体读取文件' },
       { id: 'bypass.dotnet-io', group: 'runtimeBypass', en: '.NET file API (`[IO.File]::...`) reads a file inside the shell', zh: '.NET 文件 API (`[IO.File]::...`) 在 shell 内读取文件' },
+      { id: 'bypass.invoke-expression', group: 'runtimeBypass', defaultOff: true, en: '`Invoke-Expression` / `Add-Type` executes code from a string', zh: '`Invoke-Expression` / `Add-Type` 从字符串执行代码' },
+      { id: 'bypass.nested-shell', group: 'runtimeBypass', defaultOff: true, en: '`cmd /c` or `powershell -Command` nests another shell', zh: '`cmd /c` 或 `powershell -Command` 又套了一层 shell' },
       { id: 'wait.Start-Sleep', group: 'sleep', en: '`Start-Sleep` waits inside the shell', zh: '`Start-Sleep` 在 shell 内等待' },
       { id: 'wait.sleep', group: 'sleep', en: '`sleep` (Start-Sleep alias) waits inside the shell', zh: '`sleep` (Start-Sleep 别名) 在 shell 内等待' },
+      { id: 'wait.blocking-api', group: 'sleep', en: 'A .NET blocking wait (`.Wait()`, `Task.Delay`, `Thread.Sleep`) runs inside the shell', zh: '在 shell 内用 .NET 阻塞等待 (`.Wait()`, `Task.Delay`, `Thread.Sleep`)' },
+      { id: 'wait.cmdlet', group: 'sleep', en: '`Wait-Process` / `Wait-Job` / `Wait-Event` / `timeout /t` blocks inside the shell', zh: '`Wait-Process` / `Wait-Job` / `Wait-Event` / `timeout /t` 在 shell 内阻塞等待' },
+      { id: 'wait.spin-loop', group: 'sleep', defaultOff: true, en: 'The shell spins (`while ($true)`, `for (;;)`) or waits for input (`Read-Host`)', zh: '在 shell 内空转 (`while ($true)`, `for (;;)`) 或等输入 (`Read-Host`)' },
       { id: 'pipeline.stderr-merge', group: 'stderrMerge', en: 'stderr is merged with `2>&1` and then piped', zh: '命令把 stderr 用 `2>&1` 合并后又接入管道' },
+      { id: 'output.exitcode-only', group: 'stderrMerge', en: 'Output is discarded or truncated and only `$LASTEXITCODE` is kept', zh: '输出被丢弃或截断, 只看 `$LASTEXITCODE`' },
       { id: 'job.wait', group: 'jobWait', en: '`job_output` is called with `wait: true`', zh: '`job_output` 传 `wait: true` 阻塞等待' },
     ]
 
@@ -149,6 +166,7 @@ window.__ModuleLoader__.load({
       language: 'auto',
       tools: [...BUILTIN_TOOLS],
       rulesOff: [],
+      rulesOn: [],
       groupsOff: [],
       patterns: [],
       customRules: [],
@@ -234,6 +252,7 @@ window.__ModuleLoader__.load({
         language: DEFAULTS.language,
         tools: [...DEFAULTS.tools],
         rulesOff: [],
+        rulesOn: [],
         groupsOff: [],
         patterns: [],
         customRules: [],
@@ -243,15 +262,17 @@ window.__ModuleLoader__.load({
       if (value.language === 'auto' || value.language === 'zh' || value.language === 'en') next.language = value.language
       next.tools = listFrom(value.tools, BUILTIN_TOOLS)
       next.rulesOff = listFrom(value.disabledRules, [])
+      next.rulesOn = listFrom(value.enabledRules, [])
       next.groupsOff = listFrom(value.disabledGroups, [])
       next.patterns = listFrom(value.allowPatterns, [])
       next.customRules = customRulesFrom(value.rules)
       return next
     }
 
-    /** A rule is off when its own switch is off or its whole group is. */
+    /** A rule is off when its switch is off, its group is off, or it ships off and was never opted in. */
     function ruleIsOff(draft, rule) {
-      return draft.rulesOff.includes(rule.id) || draft.groupsOff.includes(rule.group)
+      if (draft.rulesOff.includes(rule.id) || draft.groupsOff.includes(rule.group)) return true
+      return Boolean(rule.defaultOff) && !draft.rulesOn.includes(rule.id)
     }
 
     function customRulePayload(rule) {
@@ -264,14 +285,20 @@ window.__ModuleLoader__.load({
     }
 
     function payloadFrom(draft) {
-      // The per-rule list is the authoritative store once the page saves, so a
-      // group switched off earlier is materialized into its rules here.
-      const disabledRules = RULE_CATALOG.filter((rule) => ruleIsOff(draft, rule)).map((rule) => rule.id)
+      // A default-on rule that is off is recorded in `disabledRules`; a default-off
+      // rule is simply absent from `enabledRules` until the user switches it on.
+      const disabledRules = RULE_CATALOG.filter((rule) => !rule.defaultOff && ruleIsOff(draft, rule)).map(
+        (rule) => rule.id,
+      )
+      const enabledRules = RULE_CATALOG.filter((rule) => rule.defaultOff && draft.rulesOn.includes(rule.id)).map(
+        (rule) => rule.id,
+      )
       return {
         enabled: draft.enabled !== false,
         language: draft.language,
         tools: draft.tools.length > 0 ? [...draft.tools] : [...BUILTIN_TOOLS],
         disabledRules,
+        enabledRules,
         disabledGroups: [],
         rules: draft.customRules.filter((rule) => rule.pattern.trim().length > 0).map(customRulePayload),
         allowPatterns: [...draft.patterns],
@@ -437,23 +464,35 @@ window.__ModuleLoader__.load({
         let rulesOff = previous.rulesOff
         if (on) rulesOff = rulesOff.filter((id) => id !== rule.id)
         else if (!rulesOff.includes(rule.id)) rulesOff = [...rulesOff, rule.id]
+        let rulesOn = previous.rulesOn
+        if (rule.defaultOff) {
+          rulesOn = on
+            ? (rulesOn.includes(rule.id) ? rulesOn : [...rulesOn, rule.id])
+            : rulesOn.filter((id) => id !== rule.id)
+        }
         // Turning a rule back on also lifts the group-wide switch that held it off.
         const groupsOff = on ? previous.groupsOff.filter((id) => id !== rule.group) : previous.groupsOff
-        return { ...previous, rulesOff, groupsOff }
+        return { ...previous, rulesOff, rulesOn, groupsOff }
       })
 
       const setGroup = (group, on) => setDraft((previous) => {
-        const ids = RULE_CATALOG.filter((rule) => rule.group === group).map((rule) => rule.id)
+        const rules = RULE_CATALOG.filter((rule) => rule.group === group)
+        const ids = rules.map((rule) => rule.id)
         const rulesOff = on
           ? previous.rulesOff.filter((id) => !ids.includes(id))
           : [...new Set([...previous.rulesOff, ...ids])]
+        const defaultOffIds = rules.filter((rule) => rule.defaultOff).map((rule) => rule.id)
+        const rulesOn = on
+          ? [...new Set([...previous.rulesOn, ...defaultOffIds])]
+          : previous.rulesOn.filter((id) => !defaultOffIds.includes(id))
         const groupsOff = on ? previous.groupsOff.filter((id) => id !== group) : previous.groupsOff
-        return { ...previous, rulesOff, groupsOff }
+        return { ...previous, rulesOff, rulesOn, groupsOff }
       })
 
       const setAll = (on) => setDraft((previous) => ({
         ...previous,
         rulesOff: on ? [] : RULE_CATALOG.map((rule) => rule.id),
+        rulesOn: on ? RULE_CATALOG.filter((rule) => rule.defaultOff).map((rule) => rule.id) : [],
         groupsOff: [],
       }))
 

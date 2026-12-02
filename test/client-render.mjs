@@ -119,15 +119,33 @@ assert.ok(toolChecks.some((props) => props.checked === false), 'a tool outside t
 assert.match(text, /\^git commit/, 'an allow pattern renders as a chip')
 
 // The browser catalog must match the Host catalog exactly.
-const clientIds = module.RULE_CATALOG.map((rule) => rule.id)
+const clientCatalog = module.RULE_CATALOG
 const hostIds = RULE_CATALOG.map((rule) => rule.id)
-assert.deepEqual(clientIds, hostIds, 'client catalog matches src/rules.ts')
+assert.deepEqual(clientCatalog.map((rule) => rule.id), hostIds, 'client catalog matches src/rules.ts')
 
 const ruleChecks = inputs.filter((props) => String(props.id || '').startsWith('pwg-rule-'))
 assert.equal(ruleChecks.length, hostIds.length, 'one switch per rule')
 assert.equal(ruleChecks.find((props) => props.id === 'pwg-rule-read.Get-Content')?.checked, false, 'a disabled rule starts off')
 assert.equal(ruleChecks.find((props) => props.id === 'pwg-rule-search.Select-String')?.checked, true, 'an enabled rule starts on')
 assert.equal(ruleChecks.find((props) => props.id === 'pwg-rule-wait.Start-Sleep')?.checked, false, 'a rule in a disabled group starts off')
+assert.equal(ruleChecks.find((props) => props.id === 'pwg-rule-search.recursive-enum')?.checked, false, 'a default-off rule starts off')
+assert.deepEqual(
+  clientCatalog.map((rule) => [rule.id, Boolean(rule.defaultOff)]),
+  RULE_CATALOG.map((rule) => [rule.id, Boolean(rule.defaultOff)]),
+  'client catalog mirrors the Host default-off flags',
+)
+
+// Switching a default-off rule on is carried by enabledRules.
+{
+  const enabledRow = { ...row, enabledRules: ['search.recursive-enum'] }
+  const enabledPage = registration.component({ view: 'page', form: { state: { value: enabledRow }, mutate: async () => {} }, ctx })
+  const enabledInputs = collectInputs(enabledPage)
+  assert.equal(
+    enabledInputs.find((props) => props.id === 'pwg-rule-search.recursive-enum')?.checked,
+    true,
+    'enabledRules switches a default-off rule on',
+  )
+}
 
 // Extra rules, the rule filter, and the reset control are part of the page.
 assert.ok(inputs.some((props) => props.value === 'git\\s+push\\s+--force'), 'an extra rule renders its pattern')
@@ -152,4 +170,4 @@ assert.match(text, /Reset|恢复默认/, 'a reset control renders')
 assert.ok(collectText(registration.component({ view: 'summary' })).length > 0)
 assert.ok(collectText(registration.component({ view: 'page', ctx: { configForms: { get: () => undefined }, slots: {} } })).length > 0)
 
-console.log('pwsh-guard client: 14 render checks passed')
+console.log('pwsh-guard client: 17 render checks passed')

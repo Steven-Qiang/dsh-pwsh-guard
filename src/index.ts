@@ -13,7 +13,7 @@ export const name = 'pwsh-guard'
 export const inject = ['tools']
 
 /** Rule groups a row can switch off. */
-const GROUPS = ['textSearch', 'textRead', 'runtimeBypass', 'sleep', 'stderrMerge', 'jobWait']
+const GROUPS = ['textSearch', 'fileSearch', 'textRead', 'fileWrite', 'runtimeBypass', 'sleep', 'stderrMerge', 'jobWait']
 
 /**
  * Plugin configuration = the normalizer's own type. The volatile fields are the
@@ -47,6 +47,10 @@ export const Config = Schema.object({
     .volatile()
     .default([])
     .description('Rule ids to skip one by one'),
+  enabledRules: Schema.array(Schema.string())
+    .volatile()
+    .default([])
+    .description('Ids of rules that ship switched off and are switched on here'),
   allowPatterns: Schema.array(Schema.string())
     .volatile()
     .default([])

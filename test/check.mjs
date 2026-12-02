@@ -23,8 +23,9 @@ const cases = [
   { command: 'findstr /s /n foo *.*', expect: 'blocked' },
   { command: 'rg -n "foo" D:\\project\\kjz-vip', expect: 'blocked' },
   { command: 'grep -rn foo src/', expect: 'blocked' },
-  { command: 'Get-ChildItem | head -5', expect: 'blocked' },
-  { command: 'Get-ChildItem | tail -5', expect: 'blocked' },
+  { command: 'head -5 a.txt', expect: 'blocked', note: '语句开头的 head 是读文件' },
+  { command: 'cat a.txt', expect: 'blocked' },
+  { command: 'cd D:\\x; head -5 a.txt', expect: 'blocked', note: '分号后是语句开头' },
   {
     command: 'node -e "const fs=require(\'fs\');console.log(fs.readFileSync(\'a.txt\',\'utf8\'))"',
     expect: 'blocked',
@@ -33,8 +34,18 @@ const cases = [
   { command: 'php -r "echo file_get_contents(\'a.txt\');"', expect: 'blocked' },
   { command: "[IO.File]::ReadAllText('D:\\x.txt')", expect: 'blocked' },
   { command: 'git status 2>&1 | Out-String', expect: 'blocked' },
+  { command: 'go build ./... 2>$null; "build=$LASTEXITCODE"', expect: 'blocked', note: '丢弃输出只看退出码' },
+  { command: 'npm test | Select-Object -Last 5; "exit=$LASTEXITCODE"', expect: 'blocked', note: '截断日志只看退出码' },
+  { command: 'Write-Output hi | Out-Null; "x=$LASTEXITCODE"', expect: 'blocked' },
   { command: 'Start-Sleep -Seconds 5', expect: 'blocked' },
   { command: 'sleep 3', expect: 'blocked' },
+  { command: '[System.Threading.Tasks.Task]::Delay(20000).Wait()', expect: 'blocked' },
+  { command: '[Threading.Thread]::Sleep(5000)', expect: 'blocked' },
+  { command: '$job | Wait-Job', expect: 'blocked', note: 'Wait-Job 也是阻塞等待' },
+  { command: 'timeout /t 5', expect: 'blocked', note: 'Windows 的 timeout 就是 sleep' },
+  { command: '/bin/cat /etc/hosts', expect: 'blocked', note: '绝对路径也是 cat' },
+  { command: './rg -n foo .', expect: 'blocked', note: '相对路径也是 rg' },
+  { command: 'C:\\tools\\cat.exe a.txt', expect: 'blocked', note: 'Windows 绝对路径也是 cat' },
 
   // ── 必须放行的写法（防误伤）──────────────────────────────────────
   { command: 'git status', expect: 'allowed' },
@@ -50,6 +61,21 @@ const cases = [
   { command: 'node -e "console.log(1+1)"', expect: 'allowed', note: '不读文件就不拦' },
   { command: 'git commit -m "禁止 Select-String 这类写法"', expect: 'allowed', note: '引号里只是提到' },
   { command: 'git log --oneline sleep', expect: 'allowed', note: 'sleep 不是命令位置' },
+  { command: 'Start-Process notepad -Wait', expect: 'allowed', note: '-Wait 参数不是 .Wait() 调用' },
+  { command: '$Timeout = 5', expect: 'allowed', note: '变量名里带 timeout 不算等待命令' },
+  { command: 'git log --oneline --grep=timeout', expect: 'allowed' },
+  { command: 'node scripts/cat.js', expect: 'allowed', note: 'cat.js 是文件参数，不是 cat 命令' },
+  { command: 'Get-ChildItem | head -5', expect: 'allowed', note: '管道右侧 head 只截断输出' },
+  { command: 'Get-ChildItem | tail -5', expect: 'allowed' },
+  { command: 'git log --oneline | head -5', expect: 'allowed' },
+  { command: 'git diff | tail -3', expect: 'allowed' },
+  { command: 'echo hi | cat', expect: 'allowed', note: '管道里的 cat 消费 stdin' },
+  { command: 'git status | grep modified', expect: 'allowed' },
+  { command: 'git log | rg WIP', expect: 'allowed' },
+  { command: 'git log --format="%h %s" | Select-Object -First 5', expect: 'allowed' },
+  { command: 'Get-ChildItem | Where-Object { $_.Name -match "cat" }', expect: 'allowed' },
+  { command: 'go build ./...; "build=$LASTEXITCODE"', expect: 'allowed', note: '不丢输出时看退出码可以' },
+  { command: 'New-Item -ItemType Directory -Force -Path $d | Out-Null', expect: 'allowed', note: 'Out-Null 不看退出码' },
 
   // ── 已知缺口（引号包住命令名后拦不到）────────────────────────────
   { command: 'powershell -Command "Get-Content D:\\a.txt"', expect: 'allowed', note: '已知缺口：脚本内容在引号里' },
@@ -151,10 +177,40 @@ const assertions = [
   }],
   ['规则目录覆盖全部内置规则', () => {
     const ids = RULE_CATALOG.map((rule) => rule.id)
-    return ids.length >= 20
+    return ids.length >= 30
       && ids.includes('read.Get-Content')
       && ids.includes('job.wait')
+      && RULE_CATALOG.filter((rule) => rule.defaultOff).length === 12
       && new Set(ids).size === ids.length
+  }],
+  ['默认关闭的规则不生效', () => {
+    const active = new Set(defaults.rules.map((rule) => rule.id))
+    return RULE_CATALOG.filter((rule) => rule.defaultOff).every((rule) => !active.has(rule.id))
+  }],
+  ['Config schema 默认 enabledRules 为空', () => {
+    const resolved = resolveConfig({})
+    return Array.isArray(resolved.enabledRules) && resolved.enabledRules.length === 0
+  }],
+  ['enabledRules 可逐条打开', () => {
+    const samples = [
+      ['Get-ChildItem -Recurse .', 'search.recursive-enum'],
+      ["find . -name '*.ts'", 'search.find'],
+      ['less a.txt', 'read.less'],
+      ['most a.txt', 'read.most'],
+      ['Import-Csv users.csv', 'read.Import-Csv'],
+      ['Import-Clixml data.xml', 'read.Import-Clixml'],
+      ['Import-PowerShellDataFile x.psd1', 'read.Import-PowerShellDataFile'],
+      ['Set-Content -LiteralPath a.txt -Value x', 'write.cmdlet'],
+      ["sed -i 's/a/b/' a.txt", 'write.tee'],
+      ["iex 'Get-ChildItem'", 'bypass.invoke-expression'],
+      ['cmd /c "git status"', 'bypass.nested-shell'],
+      ['while ($true) { }', 'wait.spin-loop'],
+    ]
+    return samples.every(([command, id]) => {
+      const off = inspectCommand(command, defaults) === undefined
+      const on = inspectCommand(command, normalizeSettings({ enabledRules: [id] })) !== undefined
+      return off && on
+    })
   }],
 ]
 
