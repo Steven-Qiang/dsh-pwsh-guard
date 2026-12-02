@@ -142,5 +142,3 @@ export function apply(ctx: GuardContext, config?: PluginConfig): void {
     }
   })
 }
-
-export { DEFAULT_TOOLS, GROUPS }

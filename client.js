@@ -19,6 +19,7 @@ window.__ModuleLoader__.load({
     Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' })
 
     const React = require('react')
+    const h = React.createElement
     const PKG = 'dsh-pwsh-guard'
     const ENTRY = 'pwsh-guard'
     const ROW_KEY = PKG + '#' + ENTRY
@@ -58,13 +59,9 @@ window.__ModuleLoader__.load({
     ]
 
     const en = {
-      title: 'Shell command guard',
-      sub: 'Reject shell text I/O and blocking waits, and point at read / grep / glob',
       enabled: 'Block matching commands at all',
       language: 'Message language',
       tools: 'Tools to inspect',
-      builtinTools: 'Built into DSH',
-      extraTools: 'Other tools',
       addTool: 'Tool name',
       add: 'Add',
       remove: 'Remove',
@@ -99,13 +96,9 @@ window.__ModuleLoader__.load({
       summary: 'Reject shell text I/O and blocking waits, and point the agent at read / grep / glob.',
     }
     const zh = {
-      title: 'Shell 命令守卫',
-      sub: '拦截 shell 里的文本读写与空等, 提示改用 read / grep / glob',
       enabled: '启用拦截',
       language: '提示语言',
       tools: '受管工具',
-      builtinTools: '内置工具',
-      extraTools: '其它工具',
       addTool: '工具名',
       add: '添加',
       remove: '移除',
@@ -306,33 +299,31 @@ window.__ModuleLoader__.load({
       }
       for (const pattern of draft.patterns) {
         if (pattern.trim().length === 0) continue
-        try {
-          new RegExp(pattern, 'i')
-        } catch {
-          problems.push(t.invalidRegex + ': ' + pattern)
-        }
+        const problem = regexProblem(pattern, 'i', t)
+        if (problem) problems.push(problem)
       }
       return [...new Set(problems)]
+    }
+
+    /** The settings scope for this row: the entry id, with package-name fallbacks. */
+    function resolveScope(ctx) {
+      if (!ctx || !ctx.configForms) return null
+      for (const candidate of [ENTRY, PKG, 'include:' + ENTRY]) {
+        try {
+          const candidateScope = ctx.configForms.get(candidate)
+          if (candidateScope) return candidateScope
+        } catch (error) {
+          // Try the next candidate.
+        }
+      }
+      return null
     }
 
     function Form({ ctx, view, form: ownerForm }) {
       const t = dict()
       const isZh = t === zh
       const labelOf = (entry) => (isZh ? entry.zh : entry.en)
-      const scopeRef = React.useRef(null)
-      if (!scopeRef.current && ctx && ctx.configForms) {
-        for (const candidate of [ENTRY, PKG, 'include:' + ENTRY]) {
-          try {
-            const candidateScope = ctx.configForms.get(candidate)
-            if (candidateScope) {
-              scopeRef.current = candidateScope
-              break
-            }
-          } catch (error) {
-            scopeRef.current = null
-          }
-        }
-      }
+      const scopeRef = React.useRef(resolveScope(ctx))
       const scope = scopeRef.current
       const seeded = ownerForm && ownerForm.state && ownerForm.state.value ? ownerForm.state.value : null
       const [draft, setDraft] = React.useState(() => draftFrom(seeded))
@@ -385,13 +376,50 @@ window.__ModuleLoader__.load({
       }, [scope])
 
       if (view === 'summary') {
-        return React.createElement('div', { className: 'pwg-hint' }, t.summary)
+        return h('div', { className: 'pwg-hint' }, t.summary)
       }
 
       const locked = status !== 'ready' || saving
       const problems = problemsOf(draft, t)
       const dirty = JSON.stringify(payloadFrom(draft)) !== baseline
       const canSave = Boolean(scope) && !saving && status === 'ready' && dirty && problems.length === 0
+
+      /** A removable tag row, shared by the extra tools and the allow patterns. */
+      const chips = (items, onRemove) => (items.length === 0 ? null : h('div', { className: 'pwg-chips' }, items.map((item) =>
+        h('span', { key: item, className: 'pwg-chip' }, item,
+          h('button', {
+            type: 'button',
+            className: 'pwg-chip-x',
+            title: t.remove,
+            'aria-label': t.remove + ' ' + item,
+            disabled: locked,
+            onClick: () => onRemove(item),
+          }, '×')))))
+
+      /** The "type a value, press Enter or Add" row, shared by three sections. */
+      const addRow = (placeholder, value, onChange, onAdd) => h('div', { className: 'pwg-add' },
+        h('input', {
+          className: 'pwg-input',
+          placeholder,
+          value,
+          disabled: locked,
+          onChange: (event) => onChange(event.target.value),
+          onKeyDown: (event) => {
+            if (event.key !== 'Enter') return
+            event.preventDefault()
+            onAdd()
+          },
+        }),
+        h('button', {
+          className: 'pwg-btn',
+          type: 'button',
+          disabled: locked || value.trim().length === 0,
+          onClick: onAdd,
+        }, t.add))
+
+      /** One labelled section of the form. */
+      const section = (key, label, ...children) =>
+        h('div', { className: 'pwg-field', key }, h('label', null, label), ...children)
 
       const toggleTool = (tool) => setDraft((previous) => ({
         ...previous,
@@ -406,9 +434,9 @@ window.__ModuleLoader__.load({
       }
 
       const toggleRule = (rule, on) => setDraft((previous) => {
-        const rulesOff = on
-          ? previous.rulesOff.filter((id) => id !== rule.id)
-          : previous.rulesOff.includes(rule.id) ? previous.rulesOff : [...previous.rulesOff, rule.id]
+        let rulesOff = previous.rulesOff
+        if (on) rulesOff = rulesOff.filter((id) => id !== rule.id)
+        else if (!rulesOff.includes(rule.id)) rulesOff = [...rulesOff, rule.id]
         // Turning a rule back on also lifts the group-wide switch that held it off.
         const groupsOff = on ? previous.groupsOff.filter((id) => id !== rule.group) : previous.groupsOff
         return { ...previous, rulesOff, groupsOff }
@@ -483,75 +511,46 @@ window.__ModuleLoader__.load({
         || rule.group.toLowerCase().includes(needle)
         || labelOf(rule).toLowerCase().includes(needle)
 
-      const toolsField = React.createElement('div', { className: 'pwg-field', key: 'tools' },
-        React.createElement('label', null, t.tools),
-        React.createElement('div', { className: 'pwg-checks' }, BUILTIN_TOOLS.map((tool) =>
-          React.createElement('label', { key: tool, className: 'pwg-check' },
-            React.createElement('input', {
+      const toolsField = section('tools', t.tools,
+        h('div', { className: 'pwg-checks' }, BUILTIN_TOOLS.map((tool) =>
+          h('label', { key: tool, className: 'pwg-check' },
+            h('input', {
               type: 'checkbox',
               checked: draft.tools.includes(tool),
               disabled: locked,
               onChange: () => toggleTool(tool),
             }),
             tool))),
-        extraTools.length > 0 && React.createElement('div', { className: 'pwg-chips' }, extraTools.map((tool) =>
-          React.createElement('span', { key: tool, className: 'pwg-chip' }, tool,
-            React.createElement('button', {
-              type: 'button',
-              className: 'pwg-chip-x',
-              title: t.remove,
-              'aria-label': t.remove + ' ' + tool,
-              disabled: locked,
-              onClick: () => removeFrom('tools', tool),
-            }, '×')))),
-        React.createElement('div', { className: 'pwg-add' },
-          React.createElement('input', {
-            className: 'pwg-input',
-            placeholder: t.addTool,
-            value: newTool,
-            disabled: locked,
-            onChange: (event) => setNewTool(event.target.value),
-            onKeyDown: (event) => {
-              if (event.key !== 'Enter') return
-              event.preventDefault()
-              pushUnique('tools', newTool, setNewTool)
-            },
-          }),
-          React.createElement('button', {
-            className: 'pwg-btn',
-            type: 'button',
-            disabled: locked || newTool.trim().length === 0,
-            onClick: () => pushUnique('tools', newTool, setNewTool),
-          }, t.add)),
+        chips(extraTools, (tool) => removeFrom('tools', tool)),
+        addRow(t.addTool, newTool, setNewTool, () => pushUnique('tools', newTool, setNewTool)),
       )
 
-      const rulesField = React.createElement('div', { className: 'pwg-field', key: 'rules' },
-        React.createElement('label', null, t.rules),
-        React.createElement('div', { className: 'pwg-add' },
-          React.createElement('input', {
+      const rulesField = section('rules', t.rules,
+        h('div', { className: 'pwg-add' },
+          h('input', {
             className: 'pwg-input',
             placeholder: t.filterRules,
             value: filter,
             onChange: (event) => setFilter(event.target.value),
           }),
-          React.createElement('button', { className: 'pwg-btn-ghost', type: 'button', disabled: locked, onClick: () => setAll(true) }, t.allOn),
-          React.createElement('button', { className: 'pwg-btn-ghost', type: 'button', disabled: locked, onClick: () => setAll(false) }, t.allOff),
+          h('button', { className: 'pwg-btn-ghost', type: 'button', disabled: locked, onClick: () => setAll(true) }, t.allOn),
+          h('button', { className: 'pwg-btn-ghost', type: 'button', disabled: locked, onClick: () => setAll(false) }, t.allOff),
         ),
         GROUPS.map((group) => {
           const rules = RULE_CATALOG.filter((rule) => rule.group === group.id && matchesFilter(rule))
           if (rules.length === 0) return null
-          return React.createElement('div', { className: 'pwg-group', key: group.id },
-            React.createElement('div', { className: 'pwg-group-head' },
-              React.createElement('span', { className: 'pwg-group-title' }, labelOf(group)),
-              React.createElement('span', { className: 'pwg-group-actions' },
-                React.createElement('button', { className: 'pwg-btn-ghost', type: 'button', disabled: locked, onClick: () => setGroup(group.id, true) }, t.groupOn),
-                React.createElement('button', { className: 'pwg-btn-ghost', type: 'button', disabled: locked, onClick: () => setGroup(group.id, false) }, t.groupOff),
+          return h('div', { className: 'pwg-group', key: group.id },
+            h('div', { className: 'pwg-group-head' },
+              h('span', { className: 'pwg-group-title' }, labelOf(group)),
+              h('span', { className: 'pwg-group-actions' },
+                h('button', { className: 'pwg-btn-ghost', type: 'button', disabled: locked, onClick: () => setGroup(group.id, true) }, t.groupOn),
+                h('button', { className: 'pwg-btn-ghost', type: 'button', disabled: locked, onClick: () => setGroup(group.id, false) }, t.groupOff),
               ),
             ),
-            React.createElement('div', { className: 'pwg-checks' }, rules.map((rule) => {
+            h('div', { className: 'pwg-checks' }, rules.map((rule) => {
               const id = 'pwg-rule-' + rule.id
-              return React.createElement('label', { key: rule.id, className: 'pwg-check', htmlFor: id, title: rule.id },
-                React.createElement('input', {
+              return h('label', { key: rule.id, className: 'pwg-check', htmlFor: id, title: rule.id },
+                h('input', {
                   id,
                   type: 'checkbox',
                   checked: !ruleIsOff(draft, rule),
@@ -562,36 +561,35 @@ window.__ModuleLoader__.load({
             })),
           )
         }),
-        React.createElement('span', { className: 'pwg-hint' }, t.rulesHint),
+        h('span', { className: 'pwg-hint' }, t.rulesHint),
       )
 
-      const customRulesField = React.createElement('div', { className: 'pwg-field', key: 'custom-rules' },
-        React.createElement('label', null, t.customRules),
+      const customRulesField = section('custom-rules', t.customRules,
         draft.customRules.length === 0
-          ? React.createElement('span', { className: 'pwg-hint' }, t.noRules)
-          : draft.customRules.map((rule, index) => React.createElement('div', { className: 'pwg-rule-row', key: index },
-            React.createElement('input', {
+          ? h('span', { className: 'pwg-hint' }, t.noRules)
+          : draft.customRules.map((rule, index) => h('div', { className: 'pwg-rule-row', key: index },
+            h('input', {
               className: 'pwg-input',
               placeholder: t.pattern,
               value: rule.pattern,
               disabled: locked,
               onChange: (event) => patchCustomRule(index, 'pattern', event.target.value),
             }),
-            React.createElement('input', {
+            h('input', {
               className: 'pwg-input',
               placeholder: t.ruleTitle,
               value: rule.title,
               disabled: locked,
               onChange: (event) => patchCustomRule(index, 'title', event.target.value),
             }),
-            React.createElement('input', {
+            h('input', {
               className: 'pwg-input',
               placeholder: t.ruleFlags,
               value: rule.flags,
               disabled: locked,
               onChange: (event) => patchCustomRule(index, 'flags', event.target.value),
             }),
-            React.createElement('button', {
+            h('button', {
               className: 'pwg-chip-x',
               type: 'button',
               title: t.remove,
@@ -599,42 +597,14 @@ window.__ModuleLoader__.load({
               disabled: locked,
               onClick: () => removeCustomRule(index),
             }, '×'))),
-        React.createElement('button', { className: 'pwg-btn-ghost', type: 'button', disabled: locked, onClick: addCustomRule }, t.addRule),
-        React.createElement('span', { className: 'pwg-hint' }, t.customRulesHint),
+        h('button', { className: 'pwg-btn-ghost', type: 'button', disabled: locked, onClick: addCustomRule }, t.addRule),
+        h('span', { className: 'pwg-hint' }, t.customRulesHint),
       )
 
-      const patternsField = React.createElement('div', { className: 'pwg-field', key: 'patterns' },
-        React.createElement('label', null, t.patterns),
-        draft.patterns.length > 0 && React.createElement('div', { className: 'pwg-chips' }, draft.patterns.map((pattern) =>
-          React.createElement('span', { key: pattern, className: 'pwg-chip' }, pattern,
-            React.createElement('button', {
-              type: 'button',
-              className: 'pwg-chip-x',
-              title: t.remove,
-              'aria-label': t.remove + ' ' + pattern,
-              disabled: locked,
-              onClick: () => removeFrom('patterns', pattern),
-            }, '×')))),
-        React.createElement('div', { className: 'pwg-add' },
-          React.createElement('input', {
-            className: 'pwg-input',
-            placeholder: t.addPattern,
-            value: newPattern,
-            disabled: locked,
-            onChange: (event) => setNewPattern(event.target.value),
-            onKeyDown: (event) => {
-              if (event.key !== 'Enter') return
-              event.preventDefault()
-              pushUnique('patterns', newPattern, setNewPattern)
-            },
-          }),
-          React.createElement('button', {
-            className: 'pwg-btn',
-            type: 'button',
-            disabled: locked || newPattern.trim().length === 0,
-            onClick: () => pushUnique('patterns', newPattern, setNewPattern),
-          }, t.add)),
-        React.createElement('span', { className: 'pwg-hint' }, t.patternsHint),
+      const patternsField = section('patterns', t.patterns,
+        chips(draft.patterns, (pattern) => removeFrom('patterns', pattern)),
+        addRow(t.addPattern, newPattern, setNewPattern, () => pushUnique('patterns', newPattern, setNewPattern)),
+        h('span', { className: 'pwg-hint' }, t.patternsHint),
       )
 
       const statusLine = status === 'loading'
@@ -643,39 +613,39 @@ window.__ModuleLoader__.load({
           ? t.unavailable
           : dirty ? t.unsaved : message
 
-      return React.createElement('div', { className: 'pwg-form' },
-        React.createElement('div', { className: 'pwg-check' },
-          React.createElement('input', {
+      return h('div', { className: 'pwg-form' },
+        h('div', { className: 'pwg-check' },
+          h('input', {
             id: 'pwg-enabled',
             type: 'checkbox',
             checked: draft.enabled !== false,
             disabled: locked,
             onChange: (event) => setDraft((previous) => ({ ...previous, enabled: event.target.checked })),
           }),
-          React.createElement('label', { htmlFor: 'pwg-enabled' }, t.enabled),
+          h('label', { htmlFor: 'pwg-enabled' }, t.enabled),
         ),
-        React.createElement('div', { className: 'pwg-field' },
-          React.createElement('label', { htmlFor: 'pwg-language' }, t.language),
-          React.createElement('select', {
+        h('div', { className: 'pwg-field' },
+          h('label', { htmlFor: 'pwg-language' }, t.language),
+          h('select', {
             id: 'pwg-language',
             className: 'pwg-select',
             value: draft.language,
             disabled: locked,
             onChange: (event) => setDraft((previous) => ({ ...previous, language: event.target.value })),
           }, LANGUAGE_OPTIONS.map((option) =>
-            React.createElement('option', { key: option.value, value: option.value }, labelOf(option)))),
+            h('option', { key: option.value, value: option.value }, labelOf(option)))),
         ),
         toolsField,
         rulesField,
         customRulesField,
         patternsField,
-        problems.length > 0 && React.createElement('div', { className: 'pwg-errors' },
-          problems.map((problem) => React.createElement('span', { key: problem, className: 'pwg-error' }, problem))),
-        React.createElement('div', { className: 'pwg-actions' },
-          React.createElement('button', { className: 'pwg-btn', type: 'button', disabled: !canSave, onClick: save },
+        problems.length > 0 && h('div', { className: 'pwg-errors' },
+          problems.map((problem) => h('span', { key: problem, className: 'pwg-error' }, problem))),
+        h('div', { className: 'pwg-actions' },
+          h('button', { className: 'pwg-btn', type: 'button', disabled: !canSave, onClick: save },
             saving ? t.saving : t.save),
-          React.createElement('button', { className: 'pwg-btn-ghost', type: 'button', disabled: locked, onClick: reset }, t.reset),
-          React.createElement('span', { className: message.startsWith(t.failed) ? 'pwg-status pwg-status-error' : 'pwg-status', role: 'status', 'aria-live': 'polite' }, statusLine),
+          h('button', { className: 'pwg-btn-ghost', type: 'button', disabled: locked, onClick: reset }, t.reset),
+          h('span', { className: message.startsWith(t.failed) ? 'pwg-status pwg-status-error' : 'pwg-status', role: 'status', 'aria-live': 'polite' }, statusLine),
         ),
       )
     }
@@ -705,7 +675,7 @@ window.__ModuleLoader__.load({
       registerSlotWhenReady('plugins.row.config', () =>
         ctx.slots.register(
           { name: 'plugins.row.config', key: ROW_KEY, order: 10, inject: () => ({ ctx }) },
-          (props) => React.createElement(Form, { ...props, ctx: (props && props.ctx) || ctx }),
+          (props) => h(Form, { ...props, ctx: (props && props.ctx) || ctx }),
         ),
       )
     }

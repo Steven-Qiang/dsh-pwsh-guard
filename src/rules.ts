@@ -165,6 +165,26 @@ function pick(text: RuleText, language: Language): string {
   return typeof text === 'string' ? text : text[language]
 }
 
+/** Hints shared by several rules, so one wording serves every alias. */
+const HINT = {
+  grep: {
+    en: 'Use the `grep` tool (`pattern` + `path` + `include`).',
+    zh: '改用 `grep` 工具 (`pattern` + `path` + `include`).',
+  },
+  read: {
+    en: 'Use the `read` tool (`offset` / `limit`).',
+    zh: '改用 `read` 工具 (`offset` / `limit`).',
+  },
+  inlineRuntime: {
+    en: 'Read files with the `read` tool and search with the `grep` tool; file access does not belong in an inline runtime script.',
+    zh: '读文件用 `read` 工具, 搜内容用 `grep` 工具; 文件读取不从内联运行时脚本发起.',
+  },
+  wait: {
+    en: 'Waiting inside the shell is not allowed. Poll a service port or endpoint until it answers; read `job_output` again for a background job; use `schedule_create` for timed runs.',
+    zh: '禁止在 shell 内空等: 服务就绪用端口或接口探测; 后台任务稍后重读 `job_output`; 定时执行用 `schedule_create`.',
+  },
+}
+
 const BUILTIN_RULES: Rule[] = [
   // textSearch
   {
@@ -187,14 +207,14 @@ const BUILTIN_RULES: Rule[] = [
       en: '`sls` (Select-String alias) searches file contents inside the shell',
       zh: '`sls` (Select-String 别名) 在 shell 内检索文件内容',
     },
-    hint: { en: 'Use the `grep` tool (`pattern` + `path` + `include`).', zh: '改用 `grep` 工具 (`pattern` + `path` + `include`).' },
+    hint: HINT.grep,
     test: hitBy(atCommandHead('sls')),
   },
   {
     id: 'search.findstr',
     group: 'textSearch',
     title: { en: '`findstr` searches file contents inside the shell', zh: '`findstr` 在 shell 内检索文件内容' },
-    hint: { en: 'Use the `grep` tool (`pattern` + `path` + `include`).', zh: '改用 `grep` 工具 (`pattern` + `path` + `include`).' },
+    hint: HINT.grep,
     test: hitBy(anywhere('findstr')),
   },
   {
@@ -236,21 +256,21 @@ const BUILTIN_RULES: Rule[] = [
     id: 'read.gc',
     group: 'textRead',
     title: { en: '`gc` (Get-Content alias) reads a file inside the shell', zh: '`gc` (Get-Content 别名) 在 shell 内读取文件' },
-    hint: { en: 'Use the `read` tool (`offset` / `limit`).', zh: '改用 `read` 工具 (`offset` / `limit`).' },
+    hint: HINT.read,
     test: hitBy(atCommandHead('gc')),
   },
   {
     id: 'read.cat',
     group: 'textRead',
     title: { en: '`cat` (Get-Content alias) reads a file inside the shell', zh: '`cat` (Get-Content 别名) 在 shell 内读取文件' },
-    hint: { en: 'Use the `read` tool (`offset` / `limit`).', zh: '改用 `read` 工具 (`offset` / `limit`).' },
+    hint: HINT.read,
     test: hitBy(atCommandHead('cat')),
   },
   {
     id: 'read.type',
     group: 'textRead',
     title: { en: '`type` (Get-Content alias) reads a file inside the shell', zh: '`type` (Get-Content 别名) 在 shell 内读取文件' },
-    hint: { en: 'Use the `read` tool (`offset` / `limit`).', zh: '改用 `read` 工具 (`offset` / `limit`).' },
+    hint: HINT.read,
     test: hitBy(atCommandHead('type')),
   },
   {
@@ -290,10 +310,7 @@ const BUILTIN_RULES: Rule[] = [
       en: '`node -e` / `node --eval` reads a file from a script body',
       zh: '`node -e` / `node --eval` 通过脚本体读取文件',
     },
-    hint: {
-      en: 'Read files with the `read` tool and search with the `grep` tool; file access does not belong in an inline runtime script.',
-      zh: '读文件用 `read` 工具, 搜内容用 `grep` 工具; 文件读取不从内联运行时脚本发起.',
-    },
+    hint: HINT.inlineRuntime,
     test: hitWhen(
       /\bnode(?:\.exe)?\b[^|;&\r\n]*\s(?:-e|-p|--eval|--print)\b/i,
       /(require\s*\(\s*['"](?:node:)?fs|from\s+['"]node:fs|readFileSync|readFile\b|createReadStream|readdir\b|readdirSync|statSync|existsSync)/,
@@ -305,10 +322,7 @@ const BUILTIN_RULES: Rule[] = [
     group: 'runtimeBypass',
     scope: 'raw',
     title: { en: '`python -c` reads a file from a script body', zh: '`python -c` 通过脚本体读取文件' },
-    hint: {
-      en: 'Read files with the `read` tool and search with the `grep` tool; file access does not belong in an inline runtime script.',
-      zh: '读文件用 `read` 工具, 搜内容用 `grep` 工具; 文件读取不从内联运行时脚本发起.',
-    },
+    hint: HINT.inlineRuntime,
     test: hitWhen(
       /\b(?:python|python3|py)(?:\.exe)?\b[^|;&\r\n]*\s-c\b/i,
       /(open\s*\(|Path\s*\(|\bread_text\b|\bread_bytes\b|glob\.|\bos\.walk\b|\bfileinput\b)/,
@@ -320,10 +334,7 @@ const BUILTIN_RULES: Rule[] = [
     group: 'runtimeBypass',
     scope: 'raw',
     title: { en: '`php -r` reads a file from a script body', zh: '`php -r` 通过脚本体读取文件' },
-    hint: {
-      en: 'Read files with the `read` tool and search with the `grep` tool; file access does not belong in an inline runtime script.',
-      zh: '读文件用 `read` 工具, 搜内容用 `grep` 工具; 文件读取不从内联运行时脚本发起.',
-    },
+    hint: HINT.inlineRuntime,
     test: hitWhen(
       /\bphp(?:\.exe)?\b[^|;&\r\n]*\s-r\b/i,
       /(file_get_contents|fopen\s*\(|fgets\s*\(|fread\s*\(|scandir\s*\(|glob\s*\(|SplFileObject)/,
@@ -351,20 +362,14 @@ const BUILTIN_RULES: Rule[] = [
     id: 'wait.Start-Sleep',
     group: 'sleep',
     title: { en: '`Start-Sleep` waits inside the shell', zh: '`Start-Sleep` 在 shell 内等待' },
-    hint: {
-      en: 'Waiting inside the shell is not allowed. Poll a service port or endpoint until it answers; read `job_output` again for a background job; use `schedule_create` for timed runs.',
-      zh: '禁止在 shell 内空等: 服务就绪用端口或接口探测; 后台任务稍后重读 `job_output`; 定时执行用 `schedule_create`.',
-    },
+    hint: HINT.wait,
     test: hitBy(anywhere('Start-Sleep')),
   },
   {
     id: 'wait.sleep',
     group: 'sleep',
     title: { en: '`sleep` (Start-Sleep alias) waits inside the shell', zh: '`sleep` (Start-Sleep 别名) 在 shell 内等待' },
-    hint: {
-      en: 'Waiting inside the shell is not allowed. Poll a service port or endpoint until it answers; read `job_output` again for a background job; use `schedule_create` for timed runs.',
-      zh: '禁止在 shell 内空等: 服务就绪用端口或接口探测; 后台任务稍后重读 `job_output`; 定时执行用 `schedule_create`.',
-    },
+    hint: HINT.wait,
     test: hitBy(atCommandHead('sleep')),
   },
 
