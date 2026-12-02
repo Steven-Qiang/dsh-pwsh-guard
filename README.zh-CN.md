@@ -44,6 +44,7 @@ DeepSeek Harness 插件，把一条约定变成硬约束：**读文件用 `read`
     language: auto          # zh | en | auto
     tools: [pwsh, bash, ops_bash]
     disabledGroups: []      # textSearch | textRead | runtimeBypass | sleep | stderrMerge | jobWait
+    disabledRules: []       # 按规则 id 逐条关闭，配置页保存的就是这一项
     allowPatterns: []       # 正则，命中则整体放行
     rules: []               # 追加自定义规则，排在内置规则之前
 ```
@@ -57,6 +58,19 @@ DeepSeek Harness 插件，把一条约定变成硬约束：**读文件用 `read`
         title: '禁止强推'
         hint: '改用 --force-with-lease'
 ```
+
+### 在界面里改
+
+本插件带配置页。打开 **Plugins**，选 `dsh-pwsh-guard`，在 `pwsh-guard` 那一行点 **Configure**：
+总开关、提示语言、受管工具（勾选内置项，其它填名字变成标签）、按分组逐条开关规则、放行正则（回车变成
+标签）。还能直接追加规则——正则 + 可选标题 + 可选 flags。规则区带过滤框、分组「全开/全关」和全局
+「全部开启/全部关闭」；**恢复默认**只改表单草稿，保存后才生效。保存走宿主设置服务，下一次工具调用
+就生效，不用重载或重启。
+
+正则写错会在表单下方报出来并挡住保存，否则宿主会静默丢弃。规则列表与内置规则一一对应；保存时会把
+先前 `disabledGroups` 里的分组展开成等价的 `disabledRules`，之后以配置页为准。
+
+自定义 `rules` 仍在 `cordis.patch.yml` 里配：每条规则带中英文标题与提示，表单装不下。
 
 ## 安装
 

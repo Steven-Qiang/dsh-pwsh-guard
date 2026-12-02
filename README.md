@@ -45,6 +45,7 @@ All fields are optional.
     language: auto          # zh | en | auto
     tools: [pwsh, bash, ops_bash]
     disabledGroups: []      # textSearch | textRead | runtimeBypass | sleep | stderrMerge | jobWait
+    disabledRules: []       # rule ids switched off one by one (the configuration page writes these)
     allowPatterns: []       # regexes matched against the raw command; a match allows the call
     rules: []               # extra rules, evaluated before the built-ins
 ```
@@ -58,6 +59,23 @@ All fields are optional.
         title: 'Force push is blocked'
         hint: 'Use --force-with-lease instead'
 ```
+
+### From the UI
+
+The bundle ships a configuration page. Open **Plugins**, select `dsh-pwsh-guard`, then **Configure**
+on its `pwsh-guard` row: toggle the guard, pick the message language, tick the inspected tools (add
+another by name as a tag), switch each rule on or off under its group heading, and list allow patterns
+as tags. Extra rules can be added there too — a regex, an optional title and optional flags. The rule
+list has a filter box, a group's **on**/**off** buttons and a global pair; **Reset** fills the form with
+defaults until the next save. Saving writes through the Host settings service and applies to the next
+tool call — no reload, no restart.
+
+An invalid regex is reported under the form and blocks the save, because the Host would otherwise drop
+it. The rule list mirrors the built-in rules one by one; saving also turns any earlier `disabledGroups`
+entry into the equivalent `disabledRules` list, so the page is the single source afterwards.
+
+Custom `rules` stay in `cordis.patch.yml`: each rule carries localized title and hint text, which a
+field form cannot express.
 
 ## Installation
 

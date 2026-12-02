@@ -1,4 +1,5 @@
-import { inspectCommand, inspectToolCall, normalizeSettings, stripQuoted } from '../dist/rules.js'
+import { Config, plainConfig, resolveConfig } from '../dist/index.js'
+import { RULE_CATALOG, inspectCommand, inspectToolCall, normalizeSettings, stripQuoted } from '../dist/rules.js'
 
 /**
  * 引擎自测：直接跑规则，不依赖 DSH 运行时。
@@ -100,7 +101,7 @@ const assertions = [
   }],
   ['language zh 输出中文', () => {
     const message = inspectCommand('Get-Content a.txt', normalizeSettings({ language: 'zh' })) ?? ''
-    return message.startsWith('[pwsh-guard] 已拦截：')
+    return message.startsWith('[pwsh-guard] 已拦截: ')
   }],
   ['language en 输出英文', () => {
     const message = inspectCommand('Get-Content a.txt', normalizeSettings({ language: 'en' })) ?? ''
@@ -126,6 +127,34 @@ const assertions = [
   ['jobWait 组可整组关闭', () => {
     const settings = normalizeSettings({ disabledGroups: ['jobWait'] })
     return inspectToolCall('job_output', { job_id: 'x', wait: true }, settings) === undefined
+  }],
+  ['Config schema 填默认值', () => {
+    const resolved = resolveConfig({})
+    return resolved.enabled === true
+      && resolved.language === 'auto'
+      && Array.isArray(resolved.tools) && resolved.tools.join(',') === 'pwsh,bash,ops_bash'
+      && Array.isArray(resolved.disabledGroups) && resolved.disabledGroups.length === 0
+      && Array.isArray(resolved.allowPatterns) && resolved.allowPatterns.length === 0
+  }],
+  ['Config schema 保留自定义规则', () => {
+    const resolved = resolveConfig({ rules: [{ pattern: 'x', title: { en: 'a', zh: 'b' } }] })
+    return Array.isArray(resolved.rules)
+      && resolved.rules.length === 1
+      && resolved.rules[0].pattern === 'x'
+  }],
+  ['非法 language 回落默认值', () => resolveConfig({ language: 'fr' }).language === 'auto'],
+  ['plainConfig 解包 volatile 引用', () => plainConfig({ a: { get: () => 5 }, b: [{ get: () => 'x' }] }).a === 5],
+  ['单条规则可单独关闭', () => {
+    const settings = normalizeSettings({ disabledRules: ['read.Get-Content'] })
+    return inspectCommand('Get-Content a.txt', settings) === undefined
+      && inspectCommand('Select-String foo', settings) !== undefined
+  }],
+  ['规则目录覆盖全部内置规则', () => {
+    const ids = RULE_CATALOG.map((rule) => rule.id)
+    return ids.length >= 20
+      && ids.includes('read.Get-Content')
+      && ids.includes('job.wait')
+      && new Set(ids).size === ids.length
   }],
 ]
 

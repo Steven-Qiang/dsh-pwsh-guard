@@ -57,6 +57,8 @@ export interface PluginConfig {
   language?: Language | 'auto'
   tools?: string[]
   disabledGroups?: string[]
+  /** Rule ids switched off one by one; the configuration page writes these. */
+  disabledRules?: string[]
   allowPatterns?: string[]
   rules?: ExtraRule[]
 }
@@ -169,12 +171,12 @@ const BUILTIN_RULES: Rule[] = [
     id: 'search.Select-String',
     group: 'textSearch',
     title: {
-      en: 'command uses `Select-String` to search file contents',
-      zh: '命令里出现 `Select-String`（在 shell 里检索文件内容）',
+      en: '`Select-String` searches file contents inside the shell',
+      zh: '`Select-String` 在 shell 内检索文件内容',
     },
     hint: {
-      en: 'Use the grep tool instead (pass path + include to narrow the scope), and glob to find files.',
-      zh: '改用 grep 工具搜内容（传 path + include 收窄范围）；找文件路径用 glob。',
+      en: 'Use the `grep` tool: pass `pattern` and bound it with `path` and `include`. Use `glob` to locate files by path.',
+      zh: '改用 `grep` 工具, 给出 `pattern`, 用 `path` 与 `include` 限定范围; 按路径找文件用 `glob`.',
     },
     test: hitBy(anywhere('Select-String')),
   },
@@ -182,36 +184,36 @@ const BUILTIN_RULES: Rule[] = [
     id: 'search.sls',
     group: 'textSearch',
     title: {
-      en: 'command uses `sls` (alias of Select-String)',
-      zh: '命令里出现 `sls`（Select-String 的别名）',
+      en: '`sls` (Select-String alias) searches file contents inside the shell',
+      zh: '`sls` (Select-String 别名) 在 shell 内检索文件内容',
     },
-    hint: { en: 'Use the grep tool instead.', zh: '改用 grep 工具搜内容。' },
+    hint: { en: 'Use the `grep` tool (`pattern` + `path` + `include`).', zh: '改用 `grep` 工具 (`pattern` + `path` + `include`).' },
     test: hitBy(atCommandHead('sls')),
   },
   {
     id: 'search.findstr',
     group: 'textSearch',
-    title: { en: 'command uses `findstr`', zh: '命令里出现 `findstr`' },
-    hint: { en: 'Use the grep tool instead.', zh: '改用 grep 工具搜内容。' },
+    title: { en: '`findstr` searches file contents inside the shell', zh: '`findstr` 在 shell 内检索文件内容' },
+    hint: { en: 'Use the `grep` tool (`pattern` + `path` + `include`).', zh: '改用 `grep` 工具 (`pattern` + `path` + `include`).' },
     test: hitBy(anywhere('findstr')),
   },
   {
     id: 'search.grep',
     group: 'textSearch',
-    title: { en: 'command uses `grep`', zh: '命令里出现 `grep`' },
+    title: { en: '`grep` runs a search inside the shell', zh: '`grep` 在 shell 内执行检索' },
     hint: {
-      en: 'Use the grep tool instead (ripgrep with include filters); `git grep` is not blocked.',
-      zh: '改用 grep 工具（ripgrep，自带 include 过滤）；`git grep` 不在拦截范围。',
+      en: 'Use the `grep` tool (`pattern` + `path` + `include`); `git grep` is not blocked.',
+      zh: '改用 `grep` 工具 (`pattern` + `path` + `include`); `git grep` 不在拦截范围.',
     },
     test: hitBy(atCommandHead('grep')),
   },
   {
     id: 'search.rg',
     group: 'textSearch',
-    title: { en: 'command uses `rg`', zh: '命令里出现 `rg`' },
+    title: { en: '`rg` runs a search inside the shell', zh: '`rg` 在 shell 内执行检索' },
     hint: {
-      en: 'Use the grep tool and narrow the scope by path and include.',
-      zh: '改用 grep 工具，路径与 include 由它收窄。',
+      en: 'Use the `grep` tool and bound it with `path` and `include`.',
+      zh: '改用 `grep` 工具, 用 `path` 与 `include` 限定范围.',
     },
     test: hitBy(atCommandHead('rg')),
   },
@@ -221,60 +223,60 @@ const BUILTIN_RULES: Rule[] = [
     id: 'read.Get-Content',
     group: 'textRead',
     title: {
-      en: 'command uses `Get-Content` to read a file inside the shell',
-      zh: '命令里出现 `Get-Content`（在 shell 里读文件）',
+      en: '`Get-Content` reads a file inside the shell',
+      zh: '`Get-Content` 在 shell 内读取文件',
     },
     hint: {
-      en: 'Use the read tool instead (it supports offset/limit); for logs use the matching MCP tool (cat/tail/grep).',
-      zh: '改用 read 工具读文件（支持 offset/limit）；查日志用对应的 MCP 工具（cat/tail/grep）。',
+      en: 'Use the `read` tool (`offset` / `limit`); for server logs use the read-only MCP tools (`cat` / `tail` / `grep`).',
+      zh: '改用 `read` 工具 (`offset` / `limit`); 服务器日志用只读 MCP 的 `cat` / `tail` / `grep`.',
     },
     test: hitBy(anywhere('Get-Content')),
   },
   {
     id: 'read.gc',
     group: 'textRead',
-    title: { en: 'command uses `gc` (alias of Get-Content)', zh: '命令里出现 `gc`（Get-Content 的别名）' },
-    hint: { en: 'Use the read tool instead.', zh: '改用 read 工具读文件。' },
+    title: { en: '`gc` (Get-Content alias) reads a file inside the shell', zh: '`gc` (Get-Content 别名) 在 shell 内读取文件' },
+    hint: { en: 'Use the `read` tool (`offset` / `limit`).', zh: '改用 `read` 工具 (`offset` / `limit`).' },
     test: hitBy(atCommandHead('gc')),
   },
   {
     id: 'read.cat',
     group: 'textRead',
-    title: { en: 'command uses `cat` (alias of Get-Content)', zh: '命令里出现 `cat`（Get-Content 的别名）' },
-    hint: { en: 'Use the read tool instead.', zh: '改用 read 工具读文件。' },
+    title: { en: '`cat` (Get-Content alias) reads a file inside the shell', zh: '`cat` (Get-Content 别名) 在 shell 内读取文件' },
+    hint: { en: 'Use the `read` tool (`offset` / `limit`).', zh: '改用 `read` 工具 (`offset` / `limit`).' },
     test: hitBy(atCommandHead('cat')),
   },
   {
     id: 'read.type',
     group: 'textRead',
-    title: { en: 'command uses `type` (alias of Get-Content)', zh: '命令里出现 `type`（Get-Content 的别名）' },
-    hint: { en: 'Use the read tool instead.', zh: '改用 read 工具读文件。' },
+    title: { en: '`type` (Get-Content alias) reads a file inside the shell', zh: '`type` (Get-Content 别名) 在 shell 内读取文件' },
+    hint: { en: 'Use the `read` tool (`offset` / `limit`).', zh: '改用 `read` 工具 (`offset` / `limit`).' },
     test: hitBy(atCommandHead('type')),
   },
   {
     id: 'read.more',
     group: 'textRead',
-    title: { en: 'command uses `more` to page through a file', zh: '命令里出现 `more`（分页读文件）' },
+    title: { en: '`more` pages through a file inside the shell', zh: '`more` 在 shell 内分页读取文件' },
     hint: {
-      en: 'Use the read tool with offset/limit instead.',
-      zh: '改用 read 工具按 offset/limit 分页读。',
+      en: 'Use the `read` tool with `offset` and `limit`.',
+      zh: '改用 `read` 工具 (`offset` / `limit`).',
     },
     test: hitBy(atCommandHead('more')),
   },
   {
     id: 'read.head',
     group: 'textRead',
-    title: { en: 'command uses `head` to slice the top of a file', zh: '命令里出现 `head`（截取文件头部）' },
-    hint: { en: 'Use the read tool with offset=1 and limit instead.', zh: '改用 read 工具（offset=1 + limit）。' },
+    title: { en: '`head` slices a file inside the shell', zh: '`head` 在 shell 内截取文件头部' },
+    hint: { en: 'Use the `read` tool with `offset: 1` and `limit`.', zh: '改用 `read` 工具 (`offset: 1` + `limit`).' },
     test: hitBy(atCommandHead('head')),
   },
   {
     id: 'read.tail',
     group: 'textRead',
-    title: { en: 'command uses `tail` to slice the end of a file', zh: '命令里出现 `tail`（截取文件尾部）' },
+    title: { en: '`tail` slices a file inside the shell', zh: '`tail` 在 shell 内截取文件尾部' },
     hint: {
-      en: "Use the read tool: read the line count first, then offset from the end. For logs use the log MCP tool's tail.",
-      zh: '改用 read 工具（先读总行数再按 offset 取尾部），或日志类 MCP 的 tail。',
+      en: 'Use the `read` tool: read the total line count first, then request the tail with `offset`. For logs use the MCP `tail`.',
+      zh: '改用 `read` 工具: 先取总行数, 再用 `offset` 读尾部; 日志用 MCP 的 `tail`.',
     },
     test: hitBy(atCommandHead('tail')),
   },
@@ -285,59 +287,59 @@ const BUILTIN_RULES: Rule[] = [
     group: 'runtimeBypass',
     scope: 'raw',
     title: {
-      en: '`node -e/--eval` reads a file from a script',
-      zh: '用 `node -e/--eval` 在脚本里读文件',
+      en: '`node -e` / `node --eval` reads a file from a script body',
+      zh: '`node -e` / `node --eval` 通过脚本体读取文件',
     },
     hint: {
-      en: 'Use the read tool for files and the grep tool for content - do not shell out to a runtime.',
-      zh: '直接 read 工具读文件、grep 工具搜内容——不要用运行时脚本绕过去。',
+      en: 'Read files with the `read` tool and search with the `grep` tool; file access does not belong in an inline runtime script.',
+      zh: '读文件用 `read` 工具, 搜内容用 `grep` 工具; 文件读取不从内联运行时脚本发起.',
     },
     test: hitWhen(
       /\bnode(?:\.exe)?\b[^|;&\r\n]*\s(?:-e|-p|--eval|--print)\b/i,
       /(require\s*\(\s*['"](?:node:)?fs|from\s+['"]node:fs|readFileSync|readFile\b|createReadStream|readdir\b|readdirSync|statSync|existsSync)/,
-      (api) => `node -e … ${api} …`,
+      (api) => `node -e ... ${api} ...`,
     ),
   },
   {
     id: 'bypass.python-c',
     group: 'runtimeBypass',
     scope: 'raw',
-    title: { en: '`python -c` reads a file from a script', zh: '用 `python -c` 在脚本里读文件' },
+    title: { en: '`python -c` reads a file from a script body', zh: '`python -c` 通过脚本体读取文件' },
     hint: {
-      en: 'Use the read tool for files and the grep tool for content.',
-      zh: '直接 read 工具读文件、grep 工具搜内容。',
+      en: 'Read files with the `read` tool and search with the `grep` tool; file access does not belong in an inline runtime script.',
+      zh: '读文件用 `read` 工具, 搜内容用 `grep` 工具; 文件读取不从内联运行时脚本发起.',
     },
     test: hitWhen(
       /\b(?:python|python3|py)(?:\.exe)?\b[^|;&\r\n]*\s-c\b/i,
       /(open\s*\(|Path\s*\(|\bread_text\b|\bread_bytes\b|glob\.|\bos\.walk\b|\bfileinput\b)/,
-      (api) => `python -c … ${api} …`,
+      (api) => `python -c ... ${api} ...`,
     ),
   },
   {
     id: 'bypass.php-r',
     group: 'runtimeBypass',
     scope: 'raw',
-    title: { en: '`php -r` reads a file from a script', zh: '用 `php -r` 在脚本里读文件' },
+    title: { en: '`php -r` reads a file from a script body', zh: '`php -r` 通过脚本体读取文件' },
     hint: {
-      en: 'Use the read tool for files and the grep tool for content.',
-      zh: '直接 read 工具读文件、grep 工具搜内容。',
+      en: 'Read files with the `read` tool and search with the `grep` tool; file access does not belong in an inline runtime script.',
+      zh: '读文件用 `read` 工具, 搜内容用 `grep` 工具; 文件读取不从内联运行时脚本发起.',
     },
     test: hitWhen(
       /\bphp(?:\.exe)?\b[^|;&\r\n]*\s-r\b/i,
       /(file_get_contents|fopen\s*\(|fgets\s*\(|fread\s*\(|scandir\s*\(|glob\s*\(|SplFileObject)/,
-      (api) => `php -r … ${api} …`,
+      (api) => `php -r ... ${api} ...`,
     ),
   },
   {
     id: 'bypass.dotnet-io',
     group: 'runtimeBypass',
     title: {
-      en: '.NET file API (`[IO.File]::...`) reads a file',
-      zh: '用 .NET 文件 API 读文件（`[IO.File]::…`）',
+      en: '.NET file API (`[IO.File]::...`) reads a file inside the shell',
+      zh: '.NET 文件 API (`[IO.File]::...`) 在 shell 内读取文件',
     },
     hint: {
-      en: 'Use the read tool instead - reading files is not a shell job.',
-      zh: '直接 read 工具读文件；这不是 shell 该干的活。',
+      en: 'Use the `read` tool; reading files is not a shell operation.',
+      zh: '改用 `read` 工具; 文件读取不属于 shell 操作.',
     },
     test: hitBy(
       /\[(?:System\.)?IO\.(?:File|Directory)\]::(?:Read\w*|Open\w*|GetFiles|GetDirectories|Enumerate\w*)/i,
@@ -348,20 +350,20 @@ const BUILTIN_RULES: Rule[] = [
   {
     id: 'wait.Start-Sleep',
     group: 'sleep',
-    title: { en: '`Start-Sleep` waits inside the shell', zh: '命令里出现 `Start-Sleep`（在 shell 里空等）' },
+    title: { en: '`Start-Sleep` waits inside the shell', zh: '`Start-Sleep` 在 shell 内等待' },
     hint: {
-      en: 'Do not sleep. For a service, probe its port or endpoint until it answers; for a background job, read its output again later. Use schedule_create for timers.',
-      zh: '不要空等。起服务就探测端口或接口直到就绪；后台任务过一会儿再读一次 job_output。要定时用 schedule_create。',
+      en: 'Waiting inside the shell is not allowed. Poll a service port or endpoint until it answers; read `job_output` again for a background job; use `schedule_create` for timed runs.',
+      zh: '禁止在 shell 内空等: 服务就绪用端口或接口探测; 后台任务稍后重读 `job_output`; 定时执行用 `schedule_create`.',
     },
     test: hitBy(anywhere('Start-Sleep')),
   },
   {
     id: 'wait.sleep',
     group: 'sleep',
-    title: { en: '`sleep` (alias of Start-Sleep)', zh: '命令里出现 `sleep`（Start-Sleep 的别名）' },
+    title: { en: '`sleep` (Start-Sleep alias) waits inside the shell', zh: '`sleep` (Start-Sleep 别名) 在 shell 内等待' },
     hint: {
-      en: 'Do not sleep. For a service, probe its port or endpoint until it answers; for a background job, read its output again later. Use schedule_create for timers.',
-      zh: '不要空等。起服务就探测端口或接口直到就绪；后台任务过一会儿再读一次 job_output。要定时用 schedule_create。',
+      en: 'Waiting inside the shell is not allowed. Poll a service port or endpoint until it answers; read `job_output` again for a background job; use `schedule_create` for timed runs.',
+      zh: '禁止在 shell 内空等: 服务就绪用端口或接口探测; 后台任务稍后重读 `job_output`; 定时执行用 `schedule_create`.',
     },
     test: hitBy(atCommandHead('sleep')),
   },
@@ -372,18 +374,18 @@ const BUILTIN_RULES: Rule[] = [
     group: 'stderrMerge',
     title: {
       en: 'stderr is merged with `2>&1` and then piped',
-      zh: '命令把 stderr 用 `2>&1` 合并后又接了管道',
+      zh: '命令把 stderr 用 `2>&1` 合并后又接入管道',
     },
     hint: {
-      en: 'Drop 2>&1: check $LASTEXITCODE for success, or send stderr to a file with `2>err.txt`.',
-      zh: '去掉 2>&1：判断成败看 $LASTEXITCODE，需要留 stderr 就写 `2>err.txt`，别让 PS 把 stderr 变成 NativeCommandError。',
+      en: 'Remove `2>&1`: judge success by `$LASTEXITCODE`; when stderr must be kept, redirect it to a file with `2>err.txt`.',
+      zh: '去掉 `2>&1`: 成败看 `$LASTEXITCODE`; 需要保留 stderr 时用 `2>err.txt` 单独落文件.',
     },
     test: hitBy(/2>&1[^\r\n]{0,400}\|/),
   },
 ]
 
-// Invalid patterns are dropped rather than failing activation.
-function compileCustomRules(entries: unknown): Rule[] {
+// Invalid patterns are dropped rather than failing activation; the Host log gets a warning.
+function compileCustomRules(entries: unknown, warn?: (message: string) => void): Rule[] {
   if (!Array.isArray(entries)) return []
   const compiled: Rule[] = []
   for (const entry of entries as ExtraRule[]) {
@@ -393,6 +395,7 @@ function compileCustomRules(entries: unknown): Rule[] {
     try {
       regex = new RegExp(entry.pattern, typeof entry.flags === 'string' ? entry.flags : 'i')
     } catch {
+      warn?.(`pwsh-guard: custom rule ignored, invalid pattern: ${entry.pattern}`)
       continue
     }
     const title = entry.title
@@ -401,12 +404,12 @@ function compileCustomRules(entries: unknown): Rule[] {
       id: typeof entry.id === 'string' && entry.id !== '' ? entry.id : `custom.${compiled.length}`,
       group: typeof entry.group === 'string' && entry.group !== '' ? entry.group : 'custom',
       title: title ?? {
-        en: `command matches /${entry.pattern}/`,
+        en: `command matches a custom rule /${entry.pattern}/`,
         zh: `命令命中自定义规则 /${entry.pattern}/`,
       },
       hint: hint ?? {
-        en: 'This form is blocked; use another approach.',
-        zh: '该写法被禁用，请换一种做法。',
+        en: 'This construct is blocked by a custom rule; use the supported tool instead.',
+        zh: '该写法被自定义规则禁用; 改用受支持的工具.',
       },
       test: hitBy(regex),
     })
@@ -414,7 +417,10 @@ function compileCustomRules(entries: unknown): Rule[] {
   return compiled
 }
 
-export function normalizeSettings(config: unknown): Settings {
+export function normalizeSettings(
+  config: unknown,
+  warn?: (message: string) => void,
+): Settings {
   const raw = (
     config && typeof config === 'object' && !Array.isArray(config) ? config : {}
   ) as PluginConfig
@@ -427,6 +433,11 @@ export function normalizeSettings(config: unknown): Settings {
       ? raw.disabledGroups.filter((entry) => typeof entry === 'string')
       : [],
   )
+  const disabledRules = new Set(
+    Array.isArray(raw.disabledRules)
+      ? raw.disabledRules.filter((entry) => typeof entry === 'string')
+      : [],
+  )
 
   const allowPatterns: RegExp[] = []
   if (Array.isArray(raw.allowPatterns)) {
@@ -435,7 +446,7 @@ export function normalizeSettings(config: unknown): Settings {
       try {
         allowPatterns.push(new RegExp(pattern, 'i'))
       } catch {
-        // ignore invalid patterns
+        warn?.(`pwsh-guard: allow pattern ignored, invalid regex: ${pattern}`)
       }
     }
   }
@@ -446,7 +457,10 @@ export function normalizeSettings(config: unknown): Settings {
     tools: new Set(toolNames.length > 0 ? toolNames : DEFAULT_TOOLS),
     disabledGroups,
     allowPatterns,
-    rules: [...compileCustomRules(raw.rules), ...BUILTIN_RULES],
+    rules: [
+      ...compileCustomRules(raw.rules, warn).filter((rule) => !disabledRules.has(rule.id)),
+      ...BUILTIN_RULES.filter((rule) => !disabledRules.has(rule.id)),
+    ],
   }
 }
 
@@ -466,29 +480,43 @@ const BUILTIN_TOOL_RULES: ToolRule[] = [
     tools: ['job_output'],
     title: {
       en: '`job_output` is called with `wait: true`',
-      zh: '`job_output` 传了 `wait: true`（阻塞等待后台任务）',
+      zh: '`job_output` 传 `wait: true` 阻塞等待',
     },
     hint: {
-      en: 'Do not block on a job. For a dev server, probe its port instead (`Test-NetConnection -Port`, `curl`); for any other job, read `job_output` again later without wait.',
-      zh: '不要阻塞等任务。起 vite dev 这类常驻服务时，改为探测端口是否就绪（`Test-NetConnection -Port` 或 `curl`）；其它后台任务过一会儿再读一次 `job_output`，不要传 wait。',
+      en: 'Do not wait on a job inside the call. For a long-running service, poll its port (`Test-NetConnection -Port`, `curl`) until ready; otherwise read `job_output` again without `wait`.',
+      zh: '不要在调用内阻塞等待: 常驻服务用端口探测 (`Test-NetConnection -Port` 或 `curl`) 确认就绪; 其它任务稍后不带 `wait` 重读 `job_output`.',
     },
     when: (args) => args.wait === true,
   },
 ]
 
+/** One rule as the configuration page lists it. */
+export interface RuleCatalogEntry {
+  id: string
+  group: string
+  title: LocalizedText
+}
+
+/** Every built-in rule, in declaration order; the browser half mirrors this list. */
+export const RULE_CATALOG: RuleCatalogEntry[] = [...BUILTIN_RULES, ...BUILTIN_TOOL_RULES].map((rule) => ({
+  id: rule.id,
+  group: rule.group,
+  title: typeof rule.title === 'string' ? { en: rule.title, zh: rule.title } : rule.title,
+}))
+
 const MESSAGE = {
   zh: {
-    headline: (title: string) => `[pwsh-guard] 已拦截：${title}`,
-    matched: (snippet: string) => `命中片段：${snippet}`,
+    headline: (title: string) => `[pwsh-guard] 已拦截: ${title}`,
+    matched: (snippet: string) => `命中片段: ${snippet}`,
     tool: '工具',
-    note: (id: string) => `（规则 ${id}；确需放行请让用户调整 pwsh-guard 的 config）`,
+    note: (id: string) => `(规则 ${id}; 不要改用等价写法绕过; 确需放行由用户调整 pwsh-guard 的 config)`,
   },
   en: {
     headline: (title: string) => `[pwsh-guard] Blocked: ${title}`,
     matched: (snippet: string) => `Matched: ${snippet}`,
     tool: 'Tool',
     note: (id: string) =>
-      `(rule ${id}; ask the user to change the pwsh-guard config if this must be allowed)`,
+      `(rule ${id}; do not work around it with an equivalent construct; the user changes the pwsh-guard config if it must be allowed)`,
   },
 }
 

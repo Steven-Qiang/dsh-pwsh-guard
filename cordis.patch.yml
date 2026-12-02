@@ -1,3 +1,5 @@
+# Host half plus the row's configuration page. Defaults live in the Config
+# schema; the Plugins page edits them through the settings service.
 - insert:
     - id: pwsh-guard
       name: 'dsh-pwsh-guard'
@@ -8,4 +10,5 @@
           - bash
           - ops_bash
         disabledGroups: []
+        disabledRules: []
         allowPatterns: []
