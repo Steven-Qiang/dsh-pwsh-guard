@@ -1,6 +1,6 @@
 {
   "name": "dsh-pwsh-guard",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "DSH (DeepSeek Harness) plugin: reject shell text I/O - Select-String, Get-Content, findstr, rg, cat, node -e - in pwsh/bash/ops_bash, and point the agent at read/grep/glob.",
   "type": "module",
   "main": "./dist/index.js",
